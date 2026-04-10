@@ -1,0 +1,257 @@
+<Venn Diagram>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Set Visual Tool</title>
+
+<script src="https://d3js.org/d3.v4.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/venn.js@0.2.20/venn.min.js"></script>
+
+<style>
+body{
+    font-family: Arial;
+    background:#f2f2f2;
+}
+.main{
+    width:85%;
+    max-width:850px;
+    margin:auto;
+    background:white;
+    padding:25px;
+    margin-top:40px;
+    border-radius:8px;
+    box-shadow:0 4px 15px rgba(0,0,0,0.1);
+}
+h2{
+    text-align:center;
+}
+input{
+    width:95%;
+    padding:8px;
+    margin:6px 0;
+    border-radius:5px;
+    border:1px solid #ccc;
+}
+button{
+    padding:8px 12px;
+    margin:4px;
+    border:none;
+    background:#2563eb;
+    color:white;
+    border-radius:5px;
+    cursor:pointer;
+}
+button:hover{
+    background:#1d4ed8;
+}
+.result{
+    margin-top:15px;
+    background:#eef;
+    padding:10px;
+    font-weight:bold;
+}
+#diagram{
+    margin-top:30px;
+}
+.tip{
+    position:absolute;
+    background:#333;
+    color:white;
+    padding:6px;
+    border-radius:5px;
+    font-size:12px;
+    opacity:0;
+}
+</style>
+</head>
+
+<body>
+
+<div class="main">
+
+<h2>Set Operation Visualizer</h2>
+
+<input type="number" id="count" placeholder="Enter number of sets (max 5)">
+<button onclick="createBoxes()">Generate</button>
+
+<div id="boxArea"></div>
+
+<br>
+
+<button onclick="findUnion()">Union</button>
+<button onclick="findIntersection()">Intersection</button>
+<button onclick="findDiff()">A - Others</button>
+<button onclick="resetAll()">Clear</button>
+
+<div class="result" id="output"></div>
+<div id="diagram"></div>
+
+</div>
+
+<div class="tip" id="tip"></div>
+
+<script>
+
+let names = []
+
+function createBoxes(){
+    let n = document.getElementById("count").value
+    let area = document.getElementById("boxArea")
+
+    if(n < 1){
+        alert("Enter valid number")
+        return
+    }
+
+    area.innerHTML = ""
+    names = []
+
+    for(let i=0;i<n;i++){
+        let ch = String.fromCharCode(65+i)
+        names.push(ch)
+
+        area.innerHTML += `
+        <p>Set ${ch}</p>
+        <input id="input${ch}" placeholder="e.g. 1,2,3">
+        `
+    }
+}
+
+function getValues(id){
+    let txt = document.getElementById(id).value.trim()
+    if(txt === "") return new Set()
+
+    let arr = txt.split(",").map(x=>x.trim()).filter(x=>x!="")
+    return new Set(arr)
+}
+
+function collect(){
+    let obj = {}
+    names.forEach(n=>{
+        obj[n] = getValues("input"+n)
+    })
+    return obj
+}
+
+function findUnion(){
+    let data = collect()
+    let ans = new Set()
+
+    Object.values(data).forEach(s=>{
+        s.forEach(v=>ans.add(v))
+    })
+
+    document.getElementById("output").innerText =
+    "Union = { " + [...ans].join(", ") + " }"
+
+    draw(data)
+}
+
+function findIntersection(){
+    let data = collect()
+    let arr = Object.values(data)
+
+    if(arr.length == 0) return
+
+    let res = [...arr[0]].filter(x =>
+        arr.every(s => s.has(x))
+    )
+
+    document.getElementById("output").innerText =
+    "Intersection = { " + res.join(", ") + " }"
+
+    draw(data)
+}
+
+function findDiff(){
+    let data = collect()
+    let keys = Object.keys(data)
+
+    if(keys.length < 2){
+        alert("Need minimum 2 sets")
+        return
+    }
+
+    let first = data[keys[0]]
+
+    let res = [...first].filter(x =>
+        keys.slice(1).every(k => !data[k].has(x))
+    )
+
+    document.getElementById("output").innerText =
+    keys[0] + " - others = { " + res.join(", ") + " }"
+
+    draw(data)
+}
+
+function common(a,b){
+    return [...a].filter(x=>b.has(x))
+}
+
+function drawDiagram(A,B,C){
+
+    let ab = common(A,B)
+    let ac = common(A,C)
+    let bc = common(B,C)
+    let abc = [...A].filter(x=>B.has(x)&&C.has(x))
+
+    let dataset = [
+        {sets:["A"], size:A.size, label:[...A]},
+        {sets:["B"], size:B.size, label:[...B]},
+        {sets:["C"], size:C.size, label:[...C]},
+        {sets:["A","B"], size:ab.length, label:ab},
+        {sets:["A","C"], size:ac.length, label:ac},
+        {sets:["B","C"], size:bc.length, label:bc},
+        {sets:["A","B","C"], size:abc.length, label:abc}
+    ]
+
+    d3.select("#diagram").selectAll("*").remove()
+
+    let chart = venn.VennDiagram().width(500).height(400)
+    let div = d3.select("#diagram")
+
+    div.datum(dataset).call(chart)
+
+    let tip = d3.select("#tip")
+
+    div.selectAll("g")
+    .on("mouseover", function(d){
+        venn.sortAreas(div, d)
+        tip.style("opacity",1).text("Elements: "+d.label.join(", "))
+    })
+    .on("mousemove", function(){
+        tip.style("left",(d3.event.pageX+10)+"px")
+           .style("top",(d3.event.pageY-10)+"px")
+    })
+    .on("mouseout", function(){
+        tip.style("opacity",0)
+    })
+}
+
+function draw(data){
+    let keys = Object.keys(data)
+
+    if(keys.length > 3){
+        document.getElementById("diagram").innerHTML =
+        "<p style='color:red'>Max 3 sets supported</p>"
+        return
+    }
+
+    drawDiagram(
+        data[keys[0]] || new Set(),
+        data[keys[1]] || new Set(),
+        data[keys[2]] || new Set()
+    )
+}
+
+function resetAll(){
+    document.getElementById("count").value = ""
+    document.getElementById("boxArea").innerHTML = ""
+    document.getElementById("output").innerText = ""
+    d3.select("#diagram").selectAll("*").remove()
+}
+
+</script>
+
+</body>
+</html>
